@@ -1,0 +1,46 @@
+{
+  "entities": {
+    "User": {
+      "title": "User",
+      "description": "User profile and wallet balances.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "balances": {
+          "type": "object",
+          "description": "Map of coin symbols to amounts."
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "role": { "type": "string", "enum": ["user", "admin"] }
+      },
+      "required": ["uid", "email", "balances", "createdAt"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Record of deposits, withdrawals, and swaps.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "type": { "type": "string", "enum": ["deposit", "withdraw", "swap"] },
+        "fromCoin": { "type": "string" },
+        "toCoin": { "type": "string" },
+        "amount": { "type": "number" },
+        "method": { "type": "string" },
+        "status": { "type": "string", "enum": ["pending", "completed", "failed"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "amount", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "users/{userId}": {
+      "schema": "User",
+      "description": "User profile and balances."
+    },
+    "transactions/{transactionId}": {
+      "schema": "Transaction",
+      "description": "Transaction history."
+    }
+  }
+}

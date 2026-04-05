@@ -1,0 +1,5 @@
+{
+  "name": "Lumina Wallet",
+  "description": "A minimalist & clean DEX wallet for crypto with real-time prices and seamless local payment integrations.",
+  "requestFramePermissions": []
+}
