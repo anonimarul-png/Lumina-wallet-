@@ -15,7 +15,9 @@ import {
   collection, 
   addDoc, 
   serverTimestamp,
-  getDocFromServer
+  getDocFromServer,
+  query,
+  where
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { 
@@ -90,6 +92,59 @@ const AuthContext = createContext<{
 });
 
 const useAuth = () => useContext(AuthContext);
+
+// --- Error Handling ---
+enum OperationType {
+  CREATE = 'create',
+  UPDATE = 'update',
+  DELETE = 'delete',
+  LIST = 'list',
+  GET = 'get',
+  WRITE = 'write',
+}
+
+interface FirestoreErrorInfo {
+  error: string;
+  operationType: OperationType;
+  path: string | null;
+  authInfo: {
+    userId: string | undefined;
+    email: string | null | undefined;
+    emailVerified: boolean | undefined;
+    isAnonymous: boolean | undefined;
+    tenantId: string | null | undefined;
+    providerInfo: {
+      providerId: string;
+      displayName: string | null;
+      email: string | null;
+      photoUrl: string | null;
+    }[];
+  }
+}
+
+function handleFirestoreError(error: unknown, operationType: OperationType, path: string | null) {
+  const errInfo: FirestoreErrorInfo = {
+    error: error instanceof Error ? error.message : String(error),
+    authInfo: {
+      userId: auth.currentUser?.uid,
+      email: auth.currentUser?.email,
+      emailVerified: auth.currentUser?.emailVerified,
+      isAnonymous: auth.currentUser?.isAnonymous,
+      tenantId: auth.currentUser?.tenantId,
+      providerInfo: auth.currentUser?.providerData.map(provider => ({
+        providerId: provider.providerId,
+        displayName: provider.displayName,
+        email: provider.email,
+        photoUrl: provider.photoURL
+      })) || []
+    },
+    operationType,
+    path
+  }
+  console.error('Firestore Error: ', JSON.stringify(errInfo));
+  // We don't throw here to avoid crashing the whole app, but we log it clearly
+  return errInfo;
+}
 
 // --- Components ---
 
@@ -256,7 +311,7 @@ const Dashboard = () => {
     fetchPrices();
     const interval = setInterval(fetchPrices, 30000);
 
-    const q = collection(db, 'transactions');
+    const q = query(collection(db, 'transactions'), where('uid', '==', profile?.uid));
     const unsubscribe = onSnapshot(q, (snapshot) => {
       const txs = snapshot.docs
         .map(doc => ({ id: doc.id, ...doc.data() } as Transaction))
@@ -267,6 +322,8 @@ const Dashboard = () => {
           return bSec - aSec;
         });
       setTransactions(txs.slice(0, 5));
+    }, (error) => {
+      handleFirestoreError(error, OperationType.GET, 'transactions');
     });
 
     return () => {
@@ -827,6 +884,8 @@ const AuthProvider = ({ children }: { children: React.ReactNode }) => {
           // Listen for profile changes
           onSnapshot(docRef, (snap) => {
             setProfile(snap.data() as UserProfile);
+          }, (error) => {
+            handleFirestoreError(error, OperationType.GET, `users/${u.uid}`);
           });
         }
       } else {
@@ -841,8 +900,9 @@ const AuthProvider = ({ children }: { children: React.ReactNode }) => {
     const provider = new GoogleAuthProvider();
     try {
       await signInWithPopup(auth, provider);
-    } catch (e) {
+    } catch (e: any) {
       console.error(e);
+      alert(`Login Error: ${e.message || 'Unknown error'}. \n\nIf you are using a custom domain, make sure to add it to "Authorized domains" in the Firebase Console.`);
     }
   };
 
